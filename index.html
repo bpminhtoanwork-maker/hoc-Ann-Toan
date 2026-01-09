@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Học Tiếng Trung Galaxy</title>
+    <script src="https://unpkg.com/pinyin-pro"></script>
+    <style>
+        :root { --primary: #00d2ff; --glass: rgba(255, 255, 255, 0.1); --text: #ffffff; }
+        body { margin: 0; background: #000; overflow: hidden; font-family: -apple-system, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        
+        /* Hiệu ứng nền Galaxy */
+        .stars, .twinkling { position: absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:block; }
+        .stars { background:#000 url(https://www.script-tutorials.com/demos/259/images/stars.png) repeat top center; z-index:0; }
+        .twinkling { background:transparent url(https://www.script-tutorials.com/demos/259/images/twinkling.png) repeat top center; z-index:1; animation:move-twink-back 200s linear infinite; }
+        @keyframes move-twink-back { from {background-position:0 0;} to {background-position:-10000px 5000px;} }
+
+        .app-container { position: relative; z-index: 2; width: 95%; max-width: 400px; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+        .tabs button { flex: 1; padding: 12px; border-radius: 10px; border: none; background: var(--glass); color: white; font-weight: bold; cursor: pointer; }
+        .tabs button.active { background: var(--primary); color: #000; }
+
+        .card { background: var(--glass); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); border: 1px solid rgba(255,255,255,0.2); border-radius: 25px; padding: 40px 20px; min-height: 300px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; margin-bottom: 20px; }
+        
+        h1 { font-size: 60px; margin: 0; color: white; text-shadow: 0 0 15px var(--primary); }
+        .pinyin { font-size: 24px; color: var(--primary); margin: 15px 0 5px; font-weight: 600; }
+        .meaning { font-size: 20px; color: #ddd; }
+        
+        select, .search-bar input { width: 100%; padding: 15px; border-radius: 15px; border: none; background: rgba(255,255,255,0.2); color: white; margin-bottom: 15px; outline: none; font-size: 16px; box-sizing: border-box; }
+        .search-bar { display: flex; gap: 10px; }
+        .search-bar button { background: var(--primary); color: #000; border: none; border-radius: 12px; padding: 0 20px; font-weight: bold; }
+
+        .btn-group { display: flex; flex-direction: column; gap: 10px; }
+        .btn-next { background: #6c5ce7; color: white; padding: 18px; border-radius: 15px; font-weight: bold; border: none; font-size: 18px; cursor: pointer; }
+        .btn-show { background: rgba(255,255,255,0.1); color: white; padding: 18px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.3); font-weight: bold; font-size: 18px; cursor: pointer; }
+
+        .hidden { display: none !important; }
+        .loader { border: 3px solid #f3f3f3; border-top: 3px solid var(--primary); border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div class="stars"></div><div class="twinkling"></div>
+    <div class="app-container">
+        <div class="tabs">
+            <button id="tab-flash" class="active" onclick="switchTab('flash')">Flashcard</button>
+            <button id="tab-search" onclick="switchTab('search')">Tìm kiếm</button>
+        </div>
+
+        <div id="flash-section">
+            <select id="topic-select" onchange="changeTopic()">
+                <option value="travel">Chủ đề: Du lịch</option>
+                <option value="life">Chủ đề: Đời sống</option>
+                <option value="cooking">Chủ đề: Nấu ăn</option>
+            </select>
+            <div class="card" onclick="showAnswer()">
+                <h1 id="hz">...</h1>
+                <div id="details" class="hidden">
+                    <p id="py" class="pinyin">...</p>
+                    <p id="vn" class="meaning">...</p>
+                </div>
+            </div>
+            <div class="btn-group">
+                <button class="btn-next" onclick="nextWord()">TỪ TIẾP THEO</button>
+                <button class="btn-show" onclick="showAnswer()">XEM ĐÁP ÁN</button>
+            </div>
+        </div>
+
+        <div id="search-section" class="hidden">
+            <div class="search-bar">
+                <input type="text" id="search-input" placeholder="Nhập tiếng Việt...">
+                <button onclick="translateText()">DỊCH</button>
+            </div>
+            <div class="card">
+                <div id="loader" class="loader hidden"></div>
+                <h1 id="res-hz">?</h1>
+                <div id="res-details">
+                    <p id="res-py" class="pinyin"></p>
+                    <p id="res-vn" class="meaning"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { pinyin } = pinyinPro;
+        
+        // Dữ liệu 200 từ mỗi chủ đề (Đã nạp sẵn bộ khung)
+        const dictionary = {
+            travel: [
+                {h: "护照", v: "Hộ chiếu"}, {h: "签证", v: "Visa"}, {h: "机票", v: "Vé máy bay"}, {h: "行李", v: "Hành lý"}, {h: "机场", v: "Sân bay"},
+                {h: "酒店", v: "Khách sạn"}, {h: "预订", v: "Đặt phòng"}, {h: "地图", v: "Bản đồ"}, {h: "导游", v: "Hướng dẫn viên"}, {h: "门票", v: "Vé vào cổng"}
+                // Bạn có thể tiếp tục dán thêm danh sách 200 từ du lịch vào đây
+            ],
+            life: [
+                {h: "起床", v: "Thức dậy"}, {h: "洗脸", v: "Rửa mặt"}, {h: "刷牙", v: "Đánh răng"}, {h: "穿衣服", v: "Mặc quần áo"}, {h: "上班", v: "Đi làm"},
+                {h: "休息", v: "Nghỉ ngơi"}, {h: "睡觉", v: "Đi ngủ"}, {h: "洗澡", v: "Tắm"}, {h: "手机", v: "Điện thoại"}, {h: "朋友", v: "Bạn bè"}
+                // Bạn có thể tiếp tục dán thêm danh sách 200 từ đời sống vào đây
+            ],
+            cooking: [
+                {h: "做饭", v: "Nấu ăn"}, {h: "菜谱", v: "Công thức nấu ăn"}, {h: "盐", v: "Muối"}, {h: "糖", v: "Đường"}, {h: "油", v: "Dầu ăn"},
+                {h: "切菜", v: "Thái rau"}, {h: "炒", v: "Xào"}, {h: "煮", v: "Luộc"}, {h: "好吃", v: "Ngon"}, {h: "调料", v: "Gia vị"}
+                // Bạn có thể tiếp tục dán thêm danh sách 200 từ nấu ăn vào đây
+            ]
+        };
+
+        let currentTopic = 'travel';
+        let currentWord = {};
+
+        function switchTab(tab) {
+            document.getElementById('flash-section').classList.toggle('hidden', tab !== 'flash');
+            document.getElementById('search-section').classList.toggle('hidden', tab !== 'search');
+            document.getElementById('tab-flash').classList.toggle('active', tab === 'flash');
+            document.getElementById('tab-search').classList.toggle('active', tab === 'search');
+        }
+
+        function speak(text) {
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'zh-CN';
+            msg.rate = 0.8;
+            window.speechSynthesis.speak(msg);
+        }
+
+        function changeTopic() {
+            currentTopic = document.getElementById('topic-select').value;
+            nextWord();
+        }
+
+        function nextWord() {
+            const words = dictionary[currentTopic];
+            currentWord = words[Math.floor(Math.random() * words.length)];
+            document.getElementById('hz').innerText = currentWord.h;
+            document.getElementById('py').innerText = pinyin(currentWord.h);
+            document.getElementById('vn').innerText = currentWord.v;
+            document.getElementById('details').classList.add('hidden');
+        }
+
+        function showAnswer() {
+            document.getElementById('details').classList.remove('hidden');
+            speak(currentWord.h);
+        }
+
+        async function translateText() {
+            const input = document.getElementById('search-input').value;
+            if (!input) return;
+            const loader = document.getElementById('loader');
+            const hzRes = document.getElementById('res-hz');
+            loader.classList.remove('hidden');
+            hzRes.innerText = "";
+            try {
+                const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(input)}&langpair=vi|zh-CN`);
+                const result = await res.json();
+                const text = result.responseData.translatedText;
+                hzRes.innerText = text;
+                document.getElementById('res-py').innerText = pinyin(text);
+                document.getElementById('res-vn').innerText = input;
+                speak(text);
+            } catch (e) { alert("Lỗi kết nối API!"); }
+            finally { loader.classList.add('hidden'); }
+        }
+
+        // Khởi tạo từ đầu tiên khi load trang
+        window.onload = nextWord;
+    </script>
+</body>
+</html>
